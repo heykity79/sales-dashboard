@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>상품 판매 대시보드</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --blue:#2563eb; --blue-light:#93c5fd; --teal:#0ea5a4;
+    --green:#16a34a; --red:#dc2626; --bg:#f4f6fb; --card:#ffffff;
+    --text:#1e293b; --muted:#64748b; --border:#e2e8f0;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:"Apple SD Gothic Neo","Malgun Gothic","Pretendard",sans-serif;
+    background:var(--bg); color:var(--text);
+  }
+  header{
+    background:linear-gradient(120deg,#1d4ed8,#0ea5a4);
+    color:#fff; padding:24px 32px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;
+  }
+  header h1{margin:0; font-size:22px;}
+  header p{margin:4px 0 0; font-size:13px; opacity:0.9;}
+  .refresh-area{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+  #refreshBtn{
+    background:#fff; color:var(--blue); border:none; padding:10px 18px; border-radius:8px;
+    font-weight:700; font-size:14px; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,0.15);
+    display:flex; align-items:center; gap:6px;
+  }
+  #refreshBtn:hover{background:#eef2ff;}
+  #refreshBtn:active{transform:translateY(1px);}
+  .meta-line{font-size:12px; opacity:0.9;}
+  main{padding:24px 32px 48px; max-width:1400px; margin:0 auto;}
+  .kpi-grid{
+    display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:20px;
+  }
+  .kpi-card{
+    background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px 20px;
+    box-shadow:0 1px 3px rgba(0,0,0,0.04);
+  }
+  .kpi-card .label{font-size:13px; color:var(--muted); margin-bottom:8px;}
+  .kpi-card .value{font-size:24px; font-weight:800;}
+  .kpi-card .sub{font-size:12px; margin-top:6px; color:var(--muted);}
+  .badge{display:inline-flex; align-items:center; gap:4px; font-weight:700; font-size:13px; padding:2px 8px; border-radius:999px;}
+  .badge.up{color:var(--green); background:#dcfce7;}
+  .badge.down{color:var(--red); background:#fee2e2;}
+  .badge.flat{color:var(--muted); background:#f1f5f9;}
+  .grid-2{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;}
+  .grid-full{margin-bottom:20px;}
+  .panel{
+    background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px;
+    box-shadow:0 1px 3px rgba(0,0,0,0.04);
+  }
+  .panel h2{margin:0 0 4px; font-size:16px;}
+  .panel .desc{font-size:12px; color:var(--muted); margin-bottom:14px;}
+  .chart-wrap{position:relative; height:320px;}
+  .donut-flex{display:flex; gap:20px; align-items:center;}
+  .donut-chart-box{position:relative; width:230px; height:230px; flex:none;}
+  table.rank-table{width:100%; border-collapse:collapse; font-size:13px;}
+  table.rank-table th, table.rank-table td{padding:8px 6px; text-align:left; border-bottom:1px solid var(--border);}
+  table.rank-table th{color:var(--muted); font-weight:600; font-size:12px;}
+  table.rank-table td.num{text-align:right; font-variant-numeric:tabular-nums;}
+  .dot{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px;}
+  .insight-panel{border-left:4px solid var(--red);}
+  .insight-headline{font-size:15px; margin-bottom:10px; line-height:1.6;}
+  .insight-badge{display:inline-block; padding:3px 10px; border-radius:6px; font-weight:800; margin-right:6px;}
+  .insight-badge.down{background:#fee2e2; color:var(--red);}
+  .insight-badge.up{background:#dcfce7; color:var(--green);}
+  .insight-list{margin:0 0 14px; padding-left:18px; font-size:13px; color:var(--text); line-height:1.8;}
+  footer{padding:16px 32px 32px; text-align:center; color:var(--muted); font-size:12px;}
+  .refresh-notice{
+    padding:10px 32px; font-size:13px; text-align:center;
+  }
+  .refresh-notice.error{background:#fee2e2; color:var(--red);}
+  .refresh-notice.success{background:#dcfce7; color:var(--green);}
+  .empty-note{font-size:12px; color:var(--muted); text-align:center; padding:20px;}
+  @media (max-width:1000px){
+    .kpi-grid{grid-template-columns:repeat(2,1fr);}
+    .grid-2{grid-template-columns:1fr;}
+    .grid-full{grid-template-columns:1fr;}
+    .donut-flex{flex-direction:column;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>📊 상품 판매 대시보드</h1>
+    <p class="meta-line" id="sourceLine">데이터 출처: sales_2025.xlsx</p>
+  </div>
+  <div class="refresh-area">
+    <span class="meta-line" id="updatedLine">마지막 갱신: -</span>
+    <button id="refreshBtn">⟳ 갱신</button>
+  </div>
+</header>
+<div id="refreshNotice" class="refresh-notice" style="display:none;"></div>
+
+<main>
+
+  <section class="kpi-grid" id="kpiGrid"></section>
+
+  <section class="grid-2">
+    <div class="panel">
+      <h2>월별 매출 추이</h2>
+      <div class="desc">월별 전체 상품 총 매출액</div>
+      <div class="chart-wrap"><canvas id="monthlyChart"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <h2>전월대비 성장률</h2>
+      <div class="desc">직전월 대비 매출 증감률(%)</div>
+      <div class="chart-wrap"><canvas id="growthChart"></canvas></div>
+    </div>
+  </section>
+
+  <section class="grid-full">
+    <div class="panel">
+      <h2>상위 5개 제품 성장률</h2>
+      <div class="desc">최근월 매출 기준 비중 · 색상은 전월대비 성장 방향</div>
+      <div class="donut-flex">
+        <div class="donut-chart-box"><canvas id="top5Donut"></canvas></div>
+        <table class="rank-table" id="top5Table">
+          <thead><tr><th>제품명</th><th style="text-align:right;">최근월 매출</th><th style="text-align:right;">전월대비</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid-full">
+    <div class="panel insight-panel">
+      <h2>💡 인사이트: 매출 하락 분석</h2>
+      <div id="insightBox"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  이 대시보드는 상품판매가 폴더의 엑셀 파일을 읽어 자동 생성됩니다. 폴더 내 판매 파일이 갱신되면 우측 상단의 <b>[갱신]</b> 버튼을 눌러 최신 파일을 선택하세요.
+</footer>
+
+<script>
+const INITIAL_DATA = {"months": ["1월", "2월", "3월", "4월", "5월", "6월"], "products": [{"name": "타이레놀1", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "타이레놀2", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "타이레놀3", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "타이레놀4", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "3M 듀라포(면실크반창고) 1538-0", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "3M 듀라포(면실크반창고) 1538-1", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "3M 듀라포(면실크반창고) 1538-2", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "3M 듀라포(면실크반창고) 1538-3", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "3M 마이크로포(백색 종이반창고/1530-1)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "3M 부드러운 천반창고(픽싱롤/2763)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "3M 신축성 탄력 반창고(2702)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "3M 코반(점착식탄력붕대)1583", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "3M 코반(점착식탄력붕대)1584", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "3M 테가덤(투명방수비닐접착패드) 1622W", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "테가덤/테가솝", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "3M 트랜스포(외과용) 1527-0", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "3M 트랜스포(외과용) 1527-1", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "반창고(케어리브)", "values": [690000, 690000, 690000, 690000, 690000, 690000]}, {"name": "3M 피부봉합테이프(스테리스트립/ R1540)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "네오메디플렉스 한빛반창고 면100% 베이지 (소)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "네오메디플렉스 한빛반창고 면100% 베이지 (소) 24입 세트", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "네오메디플렉스 한빛반창고 면100% 베이지 (대) 10입 세트", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "네오메디플렉스 한빛반창고 면100% 베이지 (중) 12입 세트", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "네오메디플렉스 한빛반창고 면100% 베이지 (대)", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "네오메디플렉스 한빛반창고 면100% 베이지 (중)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "바이엑스 살균소독제(미산성차아염소산수/99.99%의 살균탈취력)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "명반(안진)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "푸룬 NEW상쾌한변화(쾌변) 세트", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "푸룬 NEW상쾌한변화(쾌변)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "푸룬 NEW상쾌한변화(쾌변) 세트", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "대웅 아기곰스위티 콤팩트베이비파우더(스위터) 20g", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "대웅생명과학 뉴 아기곰스위티베이비파우더(스위터)130g옥수수전분", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "핑크퐁 아기상어 식이대장", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "태양으뜸 (강)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "뽀로로 면역대장 비타민 D 아연(오렌지맛/스틱젤리)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "핑크퐁 아기상어 식이대장(딸기맛/스틱젤리) 세트", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "덴탈케어 치간칫솔(I자형)3호", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "덴탈케어 치간칫솔(I자형)4호", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "덴탈케어 치간칫솔(I자형)4호", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "덴탈케어 치간칫솔(I자형)5호", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "리더스인팜 4이4이 편한이 일회용치실 Y형", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "덴탈케어 치간칫솔(I자형)3호", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "덴탈케어 치간칫솔(I자형)2호", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "덴탈케어 치간칫솔(I자형)2호", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "덴탈케어 치간칫솔(I자형)1호", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "덴탈케어 치간칫솔(I자형)1호", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "네오 맘스덤 고탄력 방수밴드 플러스 일반형 (25*72mm)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "네오 맘스덤 고탄력 방수밴드 플러스 대형 L (70*110mm)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "네오 맘스덤 고탄력 방수밴드 플러스 대형 L (70*110mm)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "네오 맘스덤 고탄력 방수밴드 플러스 중형 M (50*80mm)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "네오 맘스덤 고탄력 방수밴드 플러스 중형 M (50*80mm)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560002, 560002, 560002, 560002, 560002, 560002]}, {"name": "네오 맘스덤 고탄력 방수밴드 플러스 일반형 (25*72mm)", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [560002, 560002, 560002, 560002, 560002, 560002]}, {"name": "네오 맘스덤 고탄력 방수밴드 손끝용 (굴곡진 부위에도OK 프리미엄 방수밴드/의료용 점착제/살균제첨가)", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "네오 맘스덤 고탄력 방수밴드 플러스 손끝용 (53*60mm)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "네오 맘스덤 고탄력 방수밴드 플러스 손끝용 (53*60mm)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "네오 맘스덤 고탄력 방수밴드 플러스 4종 40개 진열장 세트", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "네오 맘스덤 고탄력 방수밴드 L(굴곡진 부위에도OK 프리미엄 방수밴드/의료용 점착제/살균제첨가)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "네오 맘스덤 고탄력 방수밴드 M (굴곡진 부위에도OK 프리미엄 방수밴드/의료용 점착제/살균제첨가)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "네오 맘스덤 고탄력 방수밴드 일반형 (굴곡진 부위에도OK 프리미엄 방수밴드/의료용 점착제/살균제첨가)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "[약국전용]바퀴 벌레사냥(퍼메트린)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "참조은 자가점착식압박용밴드(코반)(빨강)1인치", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "참조은 자가점착식압박용밴드(코반)(살색)3인치", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "참조은 자가점착식압박용밴드(코반)(살색)2인치", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560002, 560002, 560002, 560002, 560002, 560002]}, {"name": "참조은 자가점착식압박용밴드(코반)(블랙)1인치", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560002, 560002, 560002, 560002, 560002, 560002]}, {"name": "참조은 자가점착식압박용밴드(코반)(살색)1인치", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560002, 560002, 560002, 560002, 560002, 560002]}, {"name": "참조은 자가점착식압박용밴드(코반)(핑크)1인치", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560002, 560002, 560002, 560002, 560002, 560002]}, {"name": "참조은 자가점착식압박용밴드(코반)(블루)1인치", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "참조은 자가점착식압박용밴드(코반)(흰색)1인치", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "그린N클린 캠핑밴드&패치(썸머밴드/패치)", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "닥터체크 관절엔-e팔꿈치보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "닥터체크 관절엔-e손목장갑보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "닥터체크 관절엔-e손목장갑보호대", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "닥터체크 관절엔-e손목장갑보호대", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "닥터체크 관절엔-e손목보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "닥터체크 관절엔-e 손목보호대", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "닥터체크 관절엔-e 손목보호대", "major": "의약외상품", "mid": "거즈/붕대/탈지면", "minor": "거즈/붕대/석고붕대", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "닥터체크 슬림X형 테이핑 팔꿈치보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560002, 560002, 560002, 560002, 560002, 560002]}, {"name": "닥터체크 슬림X형 테이핑 팔꿈치보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560002, 560002, 560002, 560002, 560002, 560002]}, {"name": "닥터체크 슬림X형 테이핑 팔꿈치보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "닥터체크 슬림X형 테이핑 손목보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "닥터체크 슬림X형 테이핑 손목보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "닥터체크 슬림X형 테이핑 손목보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "닥터체크 슬림X형 테이핑 손목보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}, {"name": "닥터체크 슬림X형 테이핑 종아리압박보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [690000, 780000, 560002, 560000, 560000, 560000]}, {"name": "닥터체크 슬림X형 테이핑 종아리압박보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "닥터체크 슬림X형 테이핑 발목보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [560000, 690000, 690000, 780000, 780000, 780000]}, {"name": "닥터체크 슬림X형 테이핑 발목보호대", "major": "의약외상품", "mid": "반창고/밴드/파스", "minor": "피부봉합/피부보호", "values": [459000, 560000, 690000, 690000, 560000, 690000]}]};
+
+const INITIAL_SOURCE_NAME = "sales_2025.xlsx";
+
+let monthlyChartInst = null;
+let growthChartInst = null;
+let donutChartInst = null;
+
+function formatWon(v){
+  return Math.round(v).toLocaleString('ko-KR') + '원';
+}
+function formatPct(v){
+  if (v === null || v === undefined || !isFinite(v)) return '-';
+  const sign = v > 0 ? '+' : '';
+  return sign + v.toFixed(1) + '%';
+}
+function pctBadge(v){
+  if (v === null || v === undefined || !isFinite(v)) return '<span class="badge flat">-</span>';
+  if (v > 0.0001) return `<span class="badge up">▲ ${formatPct(v)}</span>`;
+  if (v < -0.0001) return `<span class="badge down">▼ ${formatPct(v)}</span>`;
+  return `<span class="badge flat">- 0.0%</span>`;
+}
+
+// 워크북(SheetJS)에서 상품/월별 매출 구조를 유연하게 추출
+function parseWorkbookToData(workbook){
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(sheet, {header:1, defval:null, raw:true});
+
+  let headerRowIdx = -1, monthCols = [];
+  for (let i=0;i<rows.length;i++){
+    const row = rows[i] || [];
+    const cols = [];
+    row.forEach((v, idx) => {
+      if (typeof v === 'string' && /^\d{1,2}\s*월$/.test(v.trim())) cols.push({idx, label: v.trim()});
+    });
+    if (cols.length >= 2){ headerRowIdx = i; monthCols = cols; break; }
+  }
+  if (headerRowIdx === -1) throw new Error('월별 매출액 열(1월, 2월 ...)을 찾을 수 없습니다.');
+
+  let nameCol = -1, majorCol = -1, midCol = -1, minorCol = -1;
+  for (let i=0;i<=headerRowIdx;i++){
+    const row = rows[i] || [];
+    row.forEach((v, idx) => {
+      if (typeof v !== 'string') return;
+      const t = v.trim();
+      if (t === '상품명' && nameCol === -1) nameCol = idx;
+      if (t === '대분류') majorCol = idx;
+      if (t === '중분류') midCol = idx;
+      if (t === '소분류') minorCol = idx;
+    });
+  }
+  if (nameCol === -1) nameCol = 1;
+
+  const products = [];
+  for (let i=headerRowIdx+1;i<rows.length;i++){
+    const row = rows[i];
+    if (!row || row[nameCol] === null || row[nameCol] === undefined || row[nameCol] === '') continue;
+    const values = monthCols.map(c => {
+      const v = row[c.idx];
+      return (typeof v === 'number' && isFinite(v)) ? v : 0;
+    });
+    products.push({
+      name: String(row[nameCol]),
+      major: majorCol !== -1 ? row[majorCol] : null,
+      mid: midCol !== -1 ? row[midCol] : null,
+      minor: minorCol !== -1 ? row[minorCol] : null,
+      values
+    });
+  }
+  if (products.length === 0) throw new Error('제품 데이터 행을 찾을 수 없습니다.');
+  return { months: monthCols.map(c => c.label), products };
+}
+
+function computeAggregates(data){
+  const months = data.months;
+  const n = months.length;
+  const monthlyTotals = new Array(n).fill(0);
+  data.products.forEach(p => { p.values.forEach((v,i) => { monthlyTotals[i] += (v || 0); }); });
+
+  const growthRates = monthlyTotals.map((v,i) => {
+    if (i === 0) return null;
+    const prev = monthlyTotals[i-1];
+    if (!prev) return null;
+    return (v - prev) / prev * 100;
+  });
+
+  const withTotal = data.products.map(p => ({...p, total: p.values.reduce((a,b)=>a+(b||0),0)}));
+  withTotal.sort((a,b) => b.total - a.total);
+  const top5 = withTotal.slice(0,5).map(p => {
+    const last = p.values[n-1] || 0;
+    const prev = n >= 2 ? p.values[n-2] : null;
+    let growth = null;
+    if (prev) growth = (last - prev) / prev * 100;
+    else if (prev === 0 && last > 0) growth = 100;
+    return {...p, last, growth};
+  });
+
+  return {
+    months, monthlyTotals, growthRates, top5,
+    totalProducts: data.products.length,
+    grandTotal: monthlyTotals.reduce((a,b)=>a+b,0)
+  };
+}
+
+const PALETTE = ['#2563eb','#0ea5a4','#f59e0b','#8b5cf6','#ec4899'];
+
+// 전월대비 성장률이 가장 낮은(=가장 크게 하락한) 달을 찾아 원인 분해
+function computeInsight(data, agg){
+  const growth = agg.growthRates;
+  let worstIdx = -1, worstVal = Infinity;
+  for (let i=1;i<growth.length;i++){
+    if (growth[i] !== null && growth[i] < worstVal){ worstVal = growth[i]; worstIdx = i; }
+  }
+  if (worstIdx === -1) return null;
+  const prevIdx = worstIdx - 1;
+
+  const diffs = data.products.map(p => {
+    const prev = p.values[prevIdx] || 0;
+    const cur = p.values[worstIdx] || 0;
+    return { name: p.name, major: p.major, mid: p.mid, prev, cur, diff: cur - prev };
+  });
+  const declined = diffs.filter(d => d.diff < 0).sort((a,b) => a.diff - b.diff);
+  const increased = diffs.filter(d => d.diff > 0);
+  const flatCount = diffs.length - declined.length - increased.length;
+  const totalDecline = declined.reduce((a,b) => a + b.diff, 0);
+  const totalIncrease = increased.reduce((a,b) => a + b.diff, 0);
+
+  const catCount = {};
+  declined.forEach(d => { const key = d.mid || d.major || '기타'; catCount[key] = (catCount[key] || 0) + 1; });
+  const topCategoryEntry = Object.entries(catCount).sort((a,b) => b[1] - a[1])[0];
+
+  return {
+    worstMonth: agg.months[worstIdx],
+    prevMonth: agg.months[prevIdx],
+    growthVal: worstVal,
+    diffAmount: agg.monthlyTotals[worstIdx] - agg.monthlyTotals[prevIdx],
+    totalProducts: diffs.length,
+    declinedCount: declined.length,
+    increasedCount: increased.length,
+    flatCount,
+    totalDecline,
+    totalIncrease,
+    topDeclines: declined.slice(0,5),
+    topCategory: topCategoryEntry ? { name: topCategoryEntry[0], count: topCategoryEntry[1] } : null
+  };
+}
+
+function renderInsight(insight){
+  const box = document.getElementById('insightBox');
+  if (!insight){
+    box.innerHTML = '<div class="empty-note">전월대비 성장률을 계산할 데이터가 충분하지 않습니다.</div>';
+    return;
+  }
+  const isDrop = insight.growthVal < 0;
+  const catText = insight.topCategory ? `${insight.topCategory.name} (${insight.topCategory.count}개 품목)` : '-';
+  const offsetNote = insight.totalIncrease > 0
+    ? `상승분 합계 ${formatWon(insight.totalIncrease)}로도 하락분을 상쇄하지 못했습니다.`
+    : `상승한 품목은 없었습니다.`;
+
+  box.innerHTML = `
+    <div class="insight-headline">
+      <span class="insight-badge ${isDrop ? 'down' : 'up'}">${insight.worstMonth}</span>
+      매출이 전월(${insight.prevMonth}) 대비 <b>${formatPct(insight.growthVal)}</b>
+      (${formatWon(Math.abs(insight.diffAmount))} ${isDrop ? '하락' : '상승'})으로
+      분석 기간 중 ${isDrop ? '가장 큰 낙폭' : '가장 큰 증가폭'}을 기록했습니다.
+    </div>
+    <ul class="insight-list">
+      <li>전체 ${insight.totalProducts}개 제품 중 <b>${insight.declinedCount}개 하락</b>, ${insight.increasedCount}개 상승, ${insight.flatCount}개 변동 없음</li>
+      <li>하락분 합계 <b>${formatWon(Math.abs(insight.totalDecline))}</b> · ${offsetNote}</li>
+      <li>하락 품목이 가장 많이 몰린 카테고리: <b>${catText}</b></li>
+    </ul>
+    <table class="rank-table">
+      <thead>
+        <tr>
+          <th>하락폭 상위 제품</th>
+          <th style="text-align:right;">${insight.prevMonth}</th>
+          <th style="text-align:right;">${insight.worstMonth}</th>
+          <th style="text-align:right;">증감액</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${insight.topDeclines.map(d => `
+          <tr>
+            <td>${d.name}</td>
+            <td class="num">${formatWon(d.prev)}</td>
+            <td class="num">${formatWon(d.cur)}</td>
+            <td class="num" style="color:var(--red); font-weight:700;">${formatWon(d.diff)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderKPI(agg){
+  const n = agg.months.length;
+  const lastGrowth = agg.growthRates[n-1];
+  const kpiGrid = document.getElementById('kpiGrid');
+  kpiGrid.innerHTML = `
+    <div class="kpi-card">
+      <div class="label">누적 총 매출 (${agg.months[0]}~${agg.months[n-1]})</div>
+      <div class="value">${formatWon(agg.grandTotal)}</div>
+      <div class="sub">분석 대상 제품 ${agg.totalProducts}개</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">${agg.months[n-1]} 매출</div>
+      <div class="value">${formatWon(agg.monthlyTotals[n-1])}</div>
+      <div class="sub">최근월 기준</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">전월대비 성장률 (${agg.months[n-1]})</div>
+      <div class="value">${pctBadge(lastGrowth)}</div>
+      <div class="sub">직전월 대비 매출 증감</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">최고 매출 제품</div>
+      <div class="value" style="font-size:16px;">${agg.top5[0] ? agg.top5[0].name : '-'}</div>
+      <div class="sub">${agg.top5[0] ? formatWon(agg.top5[0].total) + ' (누적)' : ''}</div>
+    </div>
+  `;
+}
+
+function renderMonthlyChart(agg){
+  const ctx = document.getElementById('monthlyChart').getContext('2d');
+  if (monthlyChartInst) monthlyChartInst.destroy();
+  monthlyChartInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: agg.months,
+      datasets: [
+        {
+          label: '월별 매출',
+          data: agg.monthlyTotals,
+          backgroundColor: '#2563eb',
+          borderRadius: 6
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display:false },
+        tooltip: {
+          callbacks: {
+            label: (item) => item.dataset.label + ': ' + formatWon(item.parsed.y)
+          }
+        }
+      },
+      scales: {
+        y: { title: {display:true, text:'매출액(원)'}, ticks: { callback: (v)=> (v/10000).toLocaleString('ko-KR')+'만' } }
+      }
+    }
+  });
+}
+
+function renderGrowthChart(agg){
+  const ctx = document.getElementById('growthChart').getContext('2d');
+  if (growthChartInst) growthChartInst.destroy();
+  const pointColors = agg.growthRates.map(v => v === null ? '#94a3b8' : (v >= 0 ? '#16a34a' : '#dc2626'));
+  growthChartInst = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: agg.months,
+      datasets: [
+        {
+          label: '전월대비 성장률(%)',
+          data: agg.growthRates,
+          borderColor: '#0ea5a4',
+          backgroundColor: '#0ea5a4',
+          pointBackgroundColor: pointColors,
+          pointBorderColor: pointColors,
+          pointRadius: 5,
+          tension: 0.3,
+          spanGaps: true
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display:false },
+        tooltip: {
+          callbacks: {
+            label: (item) => item.dataset.label + ': ' + formatPct(item.parsed.y)
+          }
+        }
+      },
+      scales: {
+        y: { title: {display:true, text:'성장률(%)'} }
+      }
+    }
+  });
+}
+
+function renderDonut(agg){
+  const ctx = document.getElementById('top5Donut').getContext('2d');
+  if (donutChartInst) donutChartInst.destroy();
+  const top5 = agg.top5;
+  const arcData = top5.map(p => Math.max(Math.abs(p.growth || 0), 0.5));
+  const colors = top5.map((p,i) => PALETTE[i % PALETTE.length]);
+
+  donutChartInst = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: top5.map(p => p.name),
+      datasets: [{
+        data: arcData,
+        backgroundColor: colors,
+        borderColor: '#fff',
+        borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display:false },
+        tooltip: {
+          callbacks: {
+            label: (item) => {
+              const p = top5[item.dataIndex];
+              return `${p.name}: 전월대비 ${formatPct(p.growth)}`;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  const tbody = document.querySelector('#top5Table tbody');
+  tbody.innerHTML = top5.map((p,i) => `
+    <tr>
+      <td><span class="dot" style="background:${PALETTE[i % PALETTE.length]}"></span>${p.name}</td>
+      <td class="num">${formatWon(p.last)}</td>
+      <td class="num">${pctBadge(p.growth)}</td>
+    </tr>
+  `).join('');
+}
+
+function renderAll(data, sourceName){
+  const agg = computeAggregates(data);
+  renderKPI(agg);
+  renderInsight(computeInsight(data, agg));
+  renderMonthlyChart(agg);
+  renderGrowthChart(agg);
+  renderDonut(agg);
+  document.getElementById('sourceLine').textContent = '데이터 출처: ' + sourceName;
+  document.getElementById('updatedLine').textContent = '마지막 갱신: ' + new Date().toLocaleString('ko-KR');
+}
+
+function showNotice(message, type){
+  const el = document.getElementById('refreshNotice');
+  el.textContent = message;
+  el.className = 'refresh-notice ' + type;
+  el.style.display = 'block';
+  if (type === 'success'){
+    setTimeout(() => { el.style.display = 'none'; }, 3000);
+  }
+}
+
+async function refreshFromFile(){
+  const btn = document.getElementById('refreshBtn');
+  const originalLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⟳ 갱신 중...';
+  try {
+    const res = await fetch(INITIAL_SOURCE_NAME + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const buf = await res.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const data = parseWorkbookToData(wb);
+    renderAll(data, INITIAL_SOURCE_NAME);
+    showNotice('최신 데이터로 화면이 갱신되었습니다.', 'success');
+  } catch (err){
+    showNotice(
+      '자동 갱신 실패: dashboard.html을 로컬 서버(http://)로 열어야 같은 폴더의 ' + INITIAL_SOURCE_NAME +
+      ' 파일을 자동으로 불러올 수 있습니다. (file://로 직접 연 경우 브라우저 보안 정책상 차단됩니다) - ' + err.message,
+      'error'
+    );
+  } finally {
+    btn.disabled = false;
+    btn.textContent = originalLabel;
+  }
+}
+
+document.getElementById('refreshBtn').addEventListener('click', refreshFromFile);
+
+renderAll(INITIAL_DATA, INITIAL_SOURCE_NAME);
+</script>
+</body>
+</html>
